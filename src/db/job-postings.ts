@@ -1,0 +1,162 @@
+import { In } from 'typeorm';
+import { getRepository } from './client.js';
+import { Company, JobPosting } from './entities/index.js';
+import type {
+  CompanyWithPostings,
+  UpsertJobPostingResult,
+} from './types.js';
+
+const STOP_WORDS = new Set([
+  'a',
+  'an',
+  'and',
+  'at',
+  'for',
+  'in',
+  'of',
+  'on',
+  'or',
+  'the',
+  'to',
+  'with',
+]);
+
+export function normalizeJobTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word.length > 0 && !STOP_WORDS.has(word))
+    .join(' ');
+}
+
+export interface UpsertJobPostingInput {
+  companyId: number;
+  title: string;
+  url: string;
+  industry: string;
+  searchedTitle: string;
+}
+
+export async function upsertJobPosting(
+  input: UpsertJobPostingInput,
+): Promise<UpsertJobPostingResult> {
+  const repo = await getRepository(JobPosting);
+  const normalizedTitle = normalizeJobTitle(input.title);
+  const existing = await repo.findOne({ where: { url: input.url } });
+
+  if (existing) {
+    existing.title = input.title;
+    existing.normalizedTitle = normalizedTitle;
+    existing.searchedTitle = input.searchedTitle;
+    existing.lastSeenAt = new Date();
+    const posting = await repo.save(existing);
+    return { posting, isNew: false };
+  }
+
+  const posting = await repo.save(
+    repo.create({
+      companyId: input.companyId,
+      title: input.title,
+      normalizedTitle,
+      url: input.url,
+      industry: input.industry,
+      searchedTitle: input.searchedTitle,
+    }),
+  );
+  return { posting, isNew: true };
+}
+
+export interface ListJobsInput {
+  industry: string;
+  searchedTitles: string[];
+  jobTitleFilter?: string;
+}
+
+export async function listJobsWithCompanies(
+  input: ListJobsInput,
+): Promise<CompanyWithPostings[]> {
+  const repo = await getRepository(Company);
+  const titles = input.jobTitleFilter
+    ? [input.jobTitleFilter]
+    : input.searchedTitles;
+
+  const companies = await repo
+    .createQueryBuilder('company')
+    .innerJoinAndSelect(
+      'company.jobPostings',
+      'posting',
+      'posting.industry = :industry AND posting.searchedTitle IN (:...titles)',
+      { industry: input.industry, titles },
+    )
+    .where('company.industry = :industry', { industry: input.industry })
+    .orderBy('company.name', 'ASC')
+    .addOrderBy('posting.title', 'ASC')
+    .getMany();
+
+  return companies.map((company) => ({
+    company,
+    postings: company.jobPostings,
+  }));
+}
+
+export async function findNotificationCandidates(
+  cooldownDays: number,
+): Promise<JobPosting[]> {
+  const repo = await getRepository(JobPosting);
+
+  return repo
+    .createQueryBuilder('posting')
+    .where('posting.notifiedAt IS NULL')
+    .andWhere((qb) => {
+      const subQuery = qb
+        .subQuery()
+        .select('1')
+        .from(JobPosting, 'prior')
+        .where('prior.companyId = posting.companyId')
+        .andWhere('prior.normalizedTitle = posting.normalizedTitle')
+        .andWhere('prior.notifiedAt IS NOT NULL')
+        .andWhere('prior.notifiedAt > now() - make_interval(days => :cooldownDays)')
+        .andWhere('prior.id <> posting.id')
+        .getQuery();
+
+      return `NOT EXISTS ${subQuery}`;
+    })
+    .setParameter('cooldownDays', cooldownDays)
+    .orderBy('posting.searchedTitle', 'ASC')
+    .addOrderBy('posting.title', 'ASC')
+    .getMany();
+}
+
+export async function markJobPostingsNotified(jobPostingIds: number[]): Promise<void> {
+  if (jobPostingIds.length === 0) return;
+
+  const repo = await getRepository(JobPosting);
+  await repo.update({ id: In(jobPostingIds) }, { notifiedAt: new Date() });
+}
+
+export async function suppressJobPostingsWithinCooldown(
+  jobPostingIds: number[],
+): Promise<void> {
+  if (jobPostingIds.length === 0) return;
+
+  const repo = await getRepository(JobPosting);
+  const postings = await repo.findBy({ id: In(jobPostingIds) });
+
+  for (const posting of postings) {
+    const latestNotified = await repo
+      .createQueryBuilder('prior')
+      .where('prior.companyId = :companyId', { companyId: posting.companyId })
+      .andWhere('prior.normalizedTitle = :normalizedTitle', {
+        normalizedTitle: posting.normalizedTitle,
+      })
+      .andWhere('prior.notifiedAt IS NOT NULL')
+      .andWhere('prior.id <> :id', { id: posting.id })
+      .orderBy('prior.notifiedAt', 'DESC')
+      .getOne();
+
+    posting.notifiedAt = latestNotified?.notifiedAt ?? new Date();
+    await repo.save(posting);
+  }
+}
