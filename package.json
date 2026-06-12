@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc --noEmit",
     "db:migrate": "tsx src/db/migrate.ts",
-    "scrape": "tsx src/scripts/scrape.ts",
+    "api-scrape": "tsx src/scripts/api-scrape.ts",
+    "browser-scrape": "tsx src/scripts/browser-scrape.ts",
+    "scrape": "npm run api-scrape",
     "start": "tsx src/server.ts"
   },
   "dependencies": {

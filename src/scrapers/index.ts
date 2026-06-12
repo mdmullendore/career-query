@@ -11,7 +11,21 @@ export {
   buildSearchQuery,
   discoverCompanies,
   discoverCompaniesForTitle,
+  discoverCompaniesViaBrowser,
 } from './discovery.js';
+
+export {
+  buildSerpApiQuery,
+  discoverCompaniesForTitleViaSerpApi,
+  discoverCompaniesViaSerpApi,
+  SERPAPI_LOCATION,
+} from './serpapi-discovery.js';
+
+export {
+  buildSerpApiQuery as buildSerpApiSearchQuery,
+  buildBrowserSearchQuery,
+  parseResultUrls,
+} from './discovery-shared.js';
 
 export {
   dismissCookieBanners,

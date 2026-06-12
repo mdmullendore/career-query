@@ -34,17 +34,38 @@ async function dismissCookieBanners(page: Page): Promise<void> {
   }
 }
 
-async function followJobsIndexLink(page: Page, careersUrl: string): Promise<void> {
+async function followJobsIndexLink(page: Page): Promise<void> {
+  const cta = page.locator('a, button').filter({ hasText: JOBS_INDEX_LINK_PATTERN }).first();
+  if (await cta.isVisible({ timeout: 1_000 }).catch(() => false)) {
+    const tagName = await cta.evaluate((el) => el.tagName.toLowerCase());
+    if (tagName === 'a') {
+      const href = await cta.getAttribute('href');
+      const targetUrl = href ? resolveUrl(href, page.url()) : null;
+      if (targetUrl) {
+        await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+        await page.waitForTimeout(1_500);
+        return;
+      }
+    }
+
+    await cta.click({ timeout: 5_000 }).catch(() => undefined);
+    await page.waitForLoadState('domcontentloaded', { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(1_500);
+    return;
+  }
+
   const link = page.getByRole('link', { name: JOBS_INDEX_LINK_PATTERN }).first();
   if (await link.isVisible({ timeout: 1_000 }).catch(() => false)) {
     const href = await link.getAttribute('href');
     const targetUrl = href ? resolveUrl(href, page.url()) : null;
     if (targetUrl) {
       await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.waitForTimeout(1_500);
       return;
     }
     await link.click({ timeout: 5_000 }).catch(() => undefined);
     await page.waitForLoadState('domcontentloaded', { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(1_500);
     return;
   }
 
@@ -72,7 +93,7 @@ export async function scrapeCareersPage(
 ): Promise<ExtractedJobPosting[]> {
   await page.goto(careersUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
   await dismissCookieBanners(page);
-  await followJobsIndexLink(page, careersUrl);
+  await followJobsIndexLink(page);
 
   let postings = await parseJobPostings(page);
 

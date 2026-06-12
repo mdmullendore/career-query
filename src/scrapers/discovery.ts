@@ -1,38 +1,35 @@
 import type { Page } from 'playwright-core';
 import type { DiscoveredCompany } from './types.js';
 import {
+  buildBrowserSearchQuery,
+  mergeDiscoveredCompanies,
+  parseResultUrls,
+} from './discovery-shared.js';
+import {
   decodeDuckDuckGoRedirect,
-  dedupeByKey,
-  deriveCompanyName,
-  extractRegistrableDomain,
-  isBlocklistedDomain,
-  isCareerPageUrl,
-  normalizeCareersUrl,
 } from './utils.js';
-
-const SEARCH_EXCLUSIONS = [
-  '-site:indeed.com',
-  '-site:linkedin.com',
-  '-site:glassdoor.com',
-  '-site:ziprecruiter.com',
-  '-site:monster.com',
-  '-site:simplyhired.com',
-  '-site:dice.com',
-];
 
 const CAPTCHA_PATTERNS = [/captcha/i, /unusual traffic/i, /verify you are human/i];
 
-function buildSearchQuery(industry: string, jobTitle: string): string {
-  const exclusions = SEARCH_EXCLUSIONS.join(' ');
-  return `"${jobTitle}" ${industry} careers ${exclusions}`;
-}
-
 async function detectBlockedSearch(page: Page): Promise<boolean> {
-  const content = await page.content();
-  return CAPTCHA_PATTERNS.some((pattern) => pattern.test(content));
+  const title = (await page.title()).toLowerCase();
+  if (title.includes('captcha') || title.includes('unusual traffic')) return true;
+
+  const bodyText = await page.locator('body').innerText().catch(() => '');
+  return CAPTCHA_PATTERNS.some((pattern) => pattern.test(bodyText));
 }
 
-async function parseSearchResultLinks(page: Page): Promise<string[]> {
+async function parseBraveSearchLinks(page: Page): Promise<string[]> {
+  const hrefs = await page.$$eval('#results a[href^="http"]', (anchors) =>
+    anchors
+      .map((anchor) => anchor.getAttribute('href'))
+      .filter((href): href is string => Boolean(href)),
+  );
+
+  return [...new Set(hrefs)];
+}
+
+async function parseDuckDuckGoSearchLinks(page: Page): Promise<string[]> {
   const hrefs = await page.$$eval('a.result__a, a.result-link, a[data-testid="result-title-a"]', (anchors) =>
     anchors
       .map((anchor) => anchor.getAttribute('href'))
@@ -48,18 +45,41 @@ async function parseSearchResultLinks(page: Page): Promise<string[]> {
   return urls;
 }
 
-function toDiscoveredCompany(url: string): DiscoveredCompany | null {
-  if (!isCareerPageUrl(url)) return null;
+async function searchBrave(page: Page, query: string): Promise<DiscoveredCompany[]> {
+  const searchUrl = `https://search.brave.com/search?q=${encodeURIComponent(query)}`;
+  await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.waitForTimeout(1_500);
 
-  const domain = extractRegistrableDomain(url);
-  if (!domain || isBlocklistedDomain(domain)) return null;
+  if (await detectBlockedSearch(page)) {
+    console.warn('Brave search blocked or captcha detected');
+    return [];
+  }
 
-  const careersUrl = normalizeCareersUrl(url);
-  return {
-    name: deriveCompanyName(domain),
-    careersUrl,
-    domain,
-  };
+  const resultUrls = await parseBraveSearchLinks(page);
+  return parseResultUrls(resultUrls);
+}
+
+async function searchDuckDuckGo(page: Page, query: string): Promise<DiscoveredCompany[]> {
+  const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+  await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.waitForTimeout(1_000);
+
+  const content = await page.content();
+  if (content.includes('If this persists, please') || (await detectBlockedSearch(page))) {
+    console.warn('DuckDuckGo search blocked or unavailable');
+    return [];
+  }
+
+  const resultUrls = await parseDuckDuckGoSearchLinks(page);
+  return parseResultUrls(resultUrls);
+}
+
+async function searchForCompanies(page: Page, query: string): Promise<DiscoveredCompany[]> {
+  const braveResults = await searchBrave(page, query);
+  if (braveResults.length > 0) return braveResults;
+
+  console.warn('Brave returned no career pages; falling back to DuckDuckGo');
+  return searchDuckDuckGo(page, query);
 }
 
 export async function discoverCompaniesForTitle(
@@ -67,49 +87,40 @@ export async function discoverCompaniesForTitle(
   industry: string,
   jobTitle: string,
 ): Promise<DiscoveredCompany[]> {
-  const query = buildSearchQuery(industry, jobTitle);
-  const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-
-  await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  await page.waitForTimeout(1_000);
-
-  if (await detectBlockedSearch(page)) {
-    console.warn(`Search blocked or captcha detected for title "${jobTitle}"`);
-    return [];
-  }
-
-  const resultUrls = await parseSearchResultLinks(page);
-  const discovered = resultUrls
-    .map((url) => toDiscoveredCompany(url))
-    .filter((company): company is DiscoveredCompany => company !== null);
-
-  return dedupeByKey(discovered, (company) => company.domain);
+  const query = buildBrowserSearchQuery(industry, jobTitle);
+  return searchForCompanies(page, query);
 }
 
+export async function discoverCompaniesViaBrowser(
+  page: Page,
+  industry: string,
+  jobTitles: string[],
+  maxCompaniesPerRun: number,
+): Promise<DiscoveredCompany[]> {
+  let merged: DiscoveredCompany[] = [];
+
+  for (const jobTitle of jobTitles) {
+    const found = await discoverCompaniesForTitle(page, industry, jobTitle);
+    merged = mergeDiscoveredCompanies(merged, found, maxCompaniesPerRun);
+
+    if (merged.length >= maxCompaniesPerRun) {
+      return merged;
+    }
+
+    await page.waitForTimeout(1_500);
+  }
+
+  return merged;
+}
+
+/** @deprecated Use discoverCompaniesViaBrowser */
 export async function discoverCompanies(
   page: Page,
   industry: string,
   jobTitles: string[],
   maxCompaniesPerRun: number,
 ): Promise<DiscoveredCompany[]> {
-  const merged: DiscoveredCompany[] = [];
-
-  for (const jobTitle of jobTitles) {
-    const found = await discoverCompaniesForTitle(page, industry, jobTitle);
-    merged.push(...found);
-
-    const deduped = dedupeByKey(merged, (company) => company.domain);
-    merged.length = 0;
-    merged.push(...deduped);
-
-    if (merged.length >= maxCompaniesPerRun) {
-      return merged.slice(0, maxCompaniesPerRun);
-    }
-
-    await page.waitForTimeout(1_500);
-  }
-
-  return merged.slice(0, maxCompaniesPerRun);
+  return discoverCompaniesViaBrowser(page, industry, jobTitles, maxCompaniesPerRun);
 }
 
-export { buildSearchQuery };
+export { buildBrowserSearchQuery as buildSearchQuery };

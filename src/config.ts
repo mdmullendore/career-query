@@ -1,3 +1,13 @@
+import { loadEnvFile } from './db/env.js';
+
+let envLoaded = false;
+
+function ensureEnvLoaded(): void {
+  if (envLoaded) return;
+  loadEnvFile();
+  envLoaded = true;
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -20,9 +30,19 @@ export function parseJobTitles(raw: string): string[] {
   return raw.split(',').map((t) => t.trim()).filter(Boolean);
 }
 
+export type DiscoveryMethod = 'serpapi' | 'browser';
+
+function parseDiscoveryMethod(raw: string | undefined): DiscoveryMethod {
+  if (!raw || raw === 'serpapi') return 'serpapi';
+  if (raw === 'browser') return 'browser';
+  throw new Error('DISCOVERY_METHOD must be "serpapi" or "browser"');
+}
+
 export interface AppConfig {
   industry: string;
   jobTitles: string[];
+  discoveryMethod: DiscoveryMethod;
+  serpApiKey: string | null;
   databaseUrl: string;
   resendApiKey: string;
   notificationEmail: string;
@@ -33,6 +53,7 @@ export interface AppConfig {
 }
 
 export function loadConfig(): AppConfig {
+  ensureEnvLoaded();
   const jobTitlesRaw = requireEnv('JOB_TITLES');
   const jobTitles = parseJobTitles(jobTitlesRaw);
 
@@ -40,9 +61,18 @@ export function loadConfig(): AppConfig {
     throw new Error('JOB_TITLES must contain at least one title');
   }
 
+  const discoveryMethod = parseDiscoveryMethod(process.env.DISCOVERY_METHOD);
+  const serpApiKey = process.env.SERPAPI_API_KEY ?? null;
+
+  if (discoveryMethod === 'serpapi' && !serpApiKey) {
+    throw new Error('SERPAPI_API_KEY is required when DISCOVERY_METHOD=serpapi');
+  }
+
   return {
     industry: requireEnv('INDUSTRY'),
     jobTitles,
+    discoveryMethod,
+    serpApiKey,
     databaseUrl: requireEnv('DATABASE_URL'),
     resendApiKey: requireEnv('RESEND_API_KEY'),
     notificationEmail: requireEnv('NOTIFICATION_EMAIL'),

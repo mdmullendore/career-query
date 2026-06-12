@@ -108,6 +108,7 @@ export async function findNotificationCandidates(
 
   return repo
     .createQueryBuilder('posting')
+    .innerJoinAndSelect('posting.company', 'company')
     .where('posting.notifiedAt IS NULL')
     .andWhere((qb) => {
       const subQuery = qb
@@ -117,7 +118,7 @@ export async function findNotificationCandidates(
         .where('prior.companyId = posting.companyId')
         .andWhere('prior.normalizedTitle = posting.normalizedTitle')
         .andWhere('prior.notifiedAt IS NOT NULL')
-        .andWhere('prior.notifiedAt > now() - make_interval(days => :cooldownDays)')
+        .andWhere(`prior.notifiedAt > NOW() - (:cooldownDays * INTERVAL '1 day')`)
         .andWhere('prior.id <> posting.id')
         .getQuery();
 

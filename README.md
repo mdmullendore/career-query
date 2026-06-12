@@ -1,15 +1,89 @@
 # career-query
 
-The goal of this repo is to build a tool that will help someone land their dream job. It should be able to except an industry and a job title and return a list of companies that are hiring for that job title in that industry. It should not reference major job sites like indeed or linkedin, but rather use a more direct approach to finding the companies that are hiring for that job title in that industry.
+Discover companies hiring for your target roles by scraping **direct company career pages** (not Indeed, LinkedIn, or other job aggregators). Results are stored in Neon PostgreSQL and new matches trigger email digests via Resend.
 
-The goal is to have this tool be able to be hosted on vercel and be on a timer to scrape the web for new jobs and notify the user via email. 
+## How it works
 
-Technologies to use:
-- Node.js
-- Express
-- Resend Email (for notifications)
-- PostgreSQL (Neon)
-- Playwright (for scraping the web)
-- Vercel (for hosting)
+1. **Discover** — SerpAPI queries Google (United States) for each title in `JOB_TITLES` combined with `INDUSTRY`, filtering to company-owned `/careers` pages. Browser-based discovery (Brave/DuckDuckGo) is available as a fallback.
+2. **Scrape** — Playwright visits each discovered career page, extracts job listings, and filters by your configured titles.
+3. **Notify** — Emails new matches via Resend. Duplicate notifications for the same role at the same company are suppressed for 30 days (configurable).
 
-The app should be able to be put on a timer to scrape the web for new jobs and notify the user via email (e.c. every 2 hours 7am to 7pm MT). One should be able to add and remove industries and job titles to the app.
+Cron runs hourly on Vercel but only executes scrapes at **6am, 10am, 2pm, and 6pm Mountain Time**.
+
+## Environment variables
+
+Copy [`.env.example`](.env.example) to `.env` and fill in values:
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `INDUSTRY` | Yes | Target industry (e.g. `healthcare technology`) |
+| `JOB_TITLES` | Yes | Comma-separated roles (e.g. `Full Stack Engineer,Frontend Engineer`) |
+| `DISCOVERY_METHOD` | No | `serpapi` (default) or `browser` |
+| `SERPAPI_API_KEY` | Yes* | SerpAPI key — required when `DISCOVERY_METHOD=serpapi` |
+| `DATABASE_URL` | Yes | Neon PostgreSQL connection string |
+| `RESEND_API_KEY` | Yes | Resend API key |
+| `NOTIFICATION_EMAIL` | Yes | Digest recipient |
+| `RESEND_FROM_EMAIL` | Yes | Verified Resend sender |
+| `CRON_SECRET` | Yes | Bearer token for `/scrape` and cron routes |
+| `MAX_COMPANIES_PER_RUN` | No | Cap discovered companies per run (default `10`) |
+| `NOTIFICATION_COOLDOWN_DAYS` | No | Suppress repeat emails within N days (default `30`) |
+
+SerpAPI searches always use `location=United States`, `hl=en`, `gl=us`, and `google_domain=google.com`.
+
+On Vercel, also set `AWS_LAMBDA_JS_RUNTIME=nodejs22.x` in the project dashboard for Playwright/Chromium support.
+
+## Local development
+
+```bash
+npm install
+npx playwright install chromium   # required for career page scraping
+cp .env.example .env
+npm run db:migrate
+npm run dev                     # http://localhost:3000
+npm run api-scrape              # SerpAPI discovery + Playwright scrape (default)
+npm run browser-scrape          # Brave/DuckDuckGo discovery + Playwright scrape
+npm run scrape                  # alias for api-scrape
+```
+
+### API routes
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/health` | — | Liveness check |
+| `GET` | `/jobs` | — | Stored companies and postings (`?jobTitle=` optional filter) |
+| `POST` | `/scrape` | `Authorization: Bearer $CRON_SECRET` | Manual scrape trigger |
+
+## Deploy to Vercel
+
+1. Create a [Neon](https://neon.tech) project and run `npm run db:migrate` against it.
+2. Create a [Resend](https://resend.com) account and verify your sending domain.
+3. Get a [SerpAPI](https://serpapi.com) key and set `SERPAPI_API_KEY` + `DISCOVERY_METHOD=serpapi`.
+4. Import the repo in Vercel and set all env vars from `.env.example`.
+5. Set `AWS_LAMBDA_JS_RUNTIME=nodejs22.x` in Vercel → Settings → Environment Variables.
+6. Deploy to production — cron appears under **Settings → Cron Jobs** (production only).
+7. Trigger a manual scrape:
+
+```bash
+curl -X POST https://your-app.vercel.app/scrape \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
+
+## Project structure
+
+```
+api/           Vercel serverless entry points
+src/
+  db/          TypeORM entities, migrations, queries
+  scrapers/    SerpAPI + browser discovery, Playwright career page parsers
+  services/    Scrape orchestrator + Resend notifications
+  routes/      Express route handlers
+```
+
+## Tech stack
+
+- Node.js 22, Express, TypeScript
+- SerpAPI (Google search discovery)
+- Playwright (`playwright-core` + `@sparticuz/chromium` on Vercel)
+- PostgreSQL via Neon + TypeORM
+- Resend for email
+- Vercel cron + serverless functions
