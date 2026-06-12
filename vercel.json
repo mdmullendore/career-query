@@ -1,0 +1,14 @@
+{
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/cron/scrape", "schedule": "0 */2 * * *" }],
+  "functions": {
+    "api/index.ts": {
+      "memory": 1024,
+      "maxDuration": 60
+    },
+    "api/cron/scrape.ts": {
+      "memory": 1024,
+      "maxDuration": 300
+    }
+  }
+}
