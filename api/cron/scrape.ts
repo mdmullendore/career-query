@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { DateTime } from 'luxon';
 import { loadConfig } from '../../src/config.js';
+import { runScrape } from '../../src/services/scrape.js';
 
-const ALLOWED_HOURS_MT = new Set([7, 9, 11, 13, 15, 17, 19]);
+const ALLOWED_HOURS_MT = new Set([6, 10, 14, 18]);
 
 function isWithinScrapeWindow(): boolean {
   const hour = DateTime.now().setZone('America/Denver').hour;
@@ -38,9 +39,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   if (!isWithinScrapeWindow()) {
-    res.status(200).json({ status: 'skipped', reason: 'Outside 7am–7pm MT scrape window' });
+    res.status(200).json({ status: 'skipped', reason: 'Outside scheduled scrape window (6am, 10am, 2pm, 6pm MT)' });
     return;
   }
 
-  res.status(501).json({ error: 'Scrape orchestrator not yet implemented' });
+  try {
+    const result = await runScrape(config);
+    res.status(result.status === 'error' ? 500 : 200).json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Scrape failed';
+    res.status(500).json({ error: message });
+  }
 }
