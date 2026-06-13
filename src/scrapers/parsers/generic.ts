@@ -4,22 +4,6 @@ import { dedupeByKey, resolveUrl } from '../utils.js';
 
 const JOB_LINK_PATTERN = /\/(jobs|careers|apply|postings|position|opening)(\/|$)/i;
 
-const GENERIC_TITLES = new Set([
-  'careers',
-  'jobs',
-  'job openings',
-  'open roles',
-  'see open roles',
-  'view jobs',
-  'current openings',
-  'join us',
-  'work with us',
-]);
-
-function isGenericJobTitle(title: string): boolean {
-  return GENERIC_TITLES.has(title.toLowerCase().trim());
-}
-
 function isJobDetailUrl(url: string, baseUrl: string): boolean {
   try {
     const parsed = new URL(url);
@@ -58,7 +42,6 @@ async function collectAnchorPostings(
         const title = (anchor.textContent ?? '').replace(/\s+/g, ' ').trim();
         if (!title || title.length < 3 || title.length > 200) continue;
         if (!pattern.test(href)) continue;
-        if (GENERIC_TITLES.has(title.toLowerCase())) continue;
 
         results.push({ title, url: href });
       }
@@ -72,7 +55,6 @@ async function collectAnchorPostings(
   for (const posting of postings) {
     const url = resolveUrl(posting.url, baseUrl);
     if (!url) continue;
-    if (isGenericJobTitle(posting.title)) continue;
     if (!isJobDetailUrl(url, baseUrl)) continue;
     resolved.push({ title: cleanTitle(posting.title), url });
   }

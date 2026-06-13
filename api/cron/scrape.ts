@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { loadConfig } from '../../src/config.js';
 import { runScrape } from '../../src/services/scrape.js';
 
-const ALLOWED_HOURS_MT = new Set([6, 10, 14, 18]);
+const ALLOWED_HOURS_MT = new Set([7, 11, 14, 18]);
 
 function isWithinScrapeWindow(): boolean {
   const hour = DateTime.now().setZone('America/Denver').hour;

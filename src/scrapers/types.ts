@@ -7,6 +7,7 @@ export interface DiscoveredCompany {
 export interface ExtractedJobPosting {
   title: string;
   url: string;
+  location?: string | null;
 }
 
 export interface MatchedJobPosting extends ExtractedJobPosting {

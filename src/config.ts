@@ -38,9 +38,30 @@ function parseDiscoveryMethod(raw: string | undefined): DiscoveryMethod {
   throw new Error('DISCOVERY_METHOD must be "serpapi" or "browser"');
 }
 
+export function buildDefaultLlmPrompt(config: AppConfig): string {
+  const locationPart = config.location ? `${config.location} ` : '';
+  const titles = config.jobTitles.join(' or ');
+  return (
+    `Search the live web right now for exactly ${config.maxCompaniesPerRun} ${locationPart}${titles} jobs posted within the past 3 hours in the ${config.industry} industry.
+
+Return the results in an array of JSON objects. Each object must have these exact keys:
+
+- "title": Job title
+- "company": Employer name
+- "short_description": 1-sentence summary of company and tech stack
+- "link": The absolute, valid URL to the direct job listing
+
+Strict Rules:
+1. Do not use your internal knowledge cutoff data; you must execute a live web search.
+2. Only include jobs explicitly posted within the last week. Deduplicate by company.
+3. Every URL must be active, direct, and verifiable. Do not hallucinate links.`
+  );
+}
+
 export interface AppConfig {
   industry: string;
   jobTitles: string[];
+  location: string | null;
   discoveryMethod: DiscoveryMethod;
   serpApiKey: string | null;
   databaseUrl: string;
@@ -50,6 +71,9 @@ export interface AppConfig {
   cronSecret: string;
   maxCompaniesPerRun: number;
   notificationCooldownDays: number;
+  geminiApiKey: string | null;
+  geminiModel: string;
+  geminiPrompt: string | null;
 }
 
 export function loadConfig(): AppConfig {
@@ -68,9 +92,12 @@ export function loadConfig(): AppConfig {
     throw new Error('SERPAPI_API_KEY is required when DISCOVERY_METHOD=serpapi');
   }
 
+  const location = process.env.LOCATION?.trim() || null;
+
   return {
     industry: requireEnv('INDUSTRY'),
     jobTitles,
+    location,
     discoveryMethod,
     serpApiKey,
     databaseUrl: requireEnv('DATABASE_URL'),
@@ -78,7 +105,10 @@ export function loadConfig(): AppConfig {
     notificationEmail: requireEnv('NOTIFICATION_EMAIL'),
     resendFromEmail: requireEnv('RESEND_FROM_EMAIL'),
     cronSecret: requireEnv('CRON_SECRET'),
-    maxCompaniesPerRun: optionalInt('MAX_COMPANIES_PER_RUN', 10),
+    maxCompaniesPerRun: optionalInt('MAX_COMPANIES_PER_RUN', 15),
     notificationCooldownDays: optionalInt('NOTIFICATION_COOLDOWN_DAYS', 30),
+    geminiApiKey: process.env.GEMINI_API_KEY?.trim() || null,
+    geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest',
+    geminiPrompt: process.env.GEMINI_PROMPT?.trim() || null,
   };
 }

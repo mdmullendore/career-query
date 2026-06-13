@@ -22,11 +22,13 @@ jobsRouter.get('/', async (req, res) => {
       industry: config.industry,
       searchedTitles: config.jobTitles,
       jobTitleFilter,
+      locationFilter: config.location,
     });
 
     res.json({
       industry: config.industry,
       jobTitles: config.jobTitles,
+      location: config.location,
       jobTitleFilter,
       companies: results.map(({ company, postings }) => ({
         id: company.id,
@@ -38,6 +40,7 @@ jobsRouter.get('/', async (req, res) => {
           id: posting.id,
           title: posting.title,
           url: posting.url,
+          location: posting.location,
           searchedTitle: posting.searchedTitle,
           firstSeenAt: posting.firstSeenAt,
           lastSeenAt: posting.lastSeenAt,

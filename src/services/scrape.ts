@@ -7,6 +7,7 @@ import {
   discoverCompaniesViaBrowser,
   discoverCompaniesViaSerpApi,
   filterPostingsByTitles,
+  filterPostingsByLocation,
   scrapeCareersPage,
   withBrowser,
 } from '../scrapers/index.js';
@@ -75,7 +76,10 @@ async function scrapeDiscoveredCompanies(
       for (const company of companies) {
         try {
           const postings = await scrapeCareersPage(page, company.careersUrl);
-          const matched = filterPostingsByTitles(postings, config.jobTitles);
+          let matched = filterPostingsByTitles(postings, config.jobTitles);
+          if (config.location) {
+            matched = filterPostingsByLocation(matched, config.location);
+          }
 
           const savedCompany = await upsertCompany({
             name: company.name,
@@ -93,6 +97,7 @@ async function scrapeDiscoveredCompanies(
               url: posting.url,
               industry: config.industry,
               searchedTitle: posting.searchedTitle,
+              location: posting.location ?? null,
             });
             if (isNew) newJobsCount += 1;
           }

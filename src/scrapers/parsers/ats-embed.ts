@@ -20,11 +20,82 @@ const ATS_SELECTORS = [
   'a[href*="/apply/"]',
 ];
 
+const ATS_CONTAINER_SELECTORS = ['.opening', '.posting', '[data-qa="posting"]'];
+
+const LOCATION_SELECTORS = [
+  '.location',
+  '.sort-by-location',
+  '[data-qa="posting-location"]',
+  '.posting-categories .location',
+];
+
 function cleanTitle(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
 }
 
+function cleanLocation(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+async function extractFromContainers(
+  frame: Frame,
+  baseUrl: string,
+): Promise<ExtractedJobPosting[]> {
+  const postings = await frame
+    .$$eval(
+      ATS_CONTAINER_SELECTORS.join(', '),
+      (containers, locationSelectors) => {
+        const results: Array<{ title: string; url: string; location: string | null }> = [];
+
+        for (const container of containers) {
+          const anchor =
+            container.querySelector('a[href].posting-title') ??
+            container.querySelector('a[href]');
+          const href = anchor?.getAttribute('href');
+          if (!href) continue;
+
+          const title = (anchor?.textContent ?? '').replace(/\s+/g, ' ').trim();
+          if (!title || title.length < 3 || title.length > 200) continue;
+
+          let location: string | null = null;
+          for (const selector of locationSelectors) {
+            const locationEl = container.querySelector(selector);
+            const value = locationEl?.textContent?.replace(/\s+/g, ' ').trim();
+            if (value) {
+              location = value;
+              break;
+            }
+          }
+
+          results.push({ title, url: href, location });
+        }
+
+        return results;
+      },
+      LOCATION_SELECTORS,
+    )
+    .catch(() => [] as Array<{ title: string; url: string; location: string | null }>);
+
+  const resolved: ExtractedJobPosting[] = [];
+  for (const posting of postings) {
+    const url = resolveUrl(posting.url, baseUrl);
+    if (!url) continue;
+    resolved.push({
+      title: cleanTitle(posting.title),
+      url,
+      location: cleanLocation(posting.location),
+    });
+  }
+
+  return dedupeByKey(resolved, (posting) => posting.url);
+}
+
 async function extractFromFrame(frame: Frame, baseUrl: string): Promise<ExtractedJobPosting[]> {
+  const fromContainers = await extractFromContainers(frame, baseUrl);
+  if (fromContainers.length > 0) return fromContainers;
+
   const allPostings: ExtractedJobPosting[] = [];
 
   for (const selector of ATS_SELECTORS) {
@@ -47,16 +118,16 @@ async function extractFromFrame(frame: Frame, baseUrl: string): Promise<Extracte
                 .trim();
 
               if (!title || title.length < 3 || title.length > 200) return null;
-              return { title, url: href };
+              return { title, url: href, location: null as string | null };
             })
-            .filter((item): item is { title: string; url: string } => item !== null),
+            .filter((item): item is { title: string; url: string; location: string | null } => item !== null),
       )
-      .catch(() => [] as Array<{ title: string; url: string }>);
+      .catch(() => [] as Array<{ title: string; url: string; location: string | null }>);
 
     for (const posting of batch) {
       const url = resolveUrl(posting.url, baseUrl);
       if (!url) continue;
-      allPostings.push({ title: cleanTitle(posting.title), url });
+      allPostings.push({ title: cleanTitle(posting.title), url, location: posting.location });
     }
   }
 

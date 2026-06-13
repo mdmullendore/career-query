@@ -32,6 +32,9 @@ export class JobPosting {
   @Column({ name: 'searched_title', type: 'text' })
   searchedTitle!: string;
 
+  @Column({ type: 'text', nullable: true })
+  location!: string | null;
+
   @Column({ name: 'first_seen_at', type: 'timestamptz', default: () => 'now()' })
   firstSeenAt!: Date;
 

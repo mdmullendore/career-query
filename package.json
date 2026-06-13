@@ -9,10 +9,12 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "api-scrape": "tsx src/scripts/api-scrape.ts",
     "browser-scrape": "tsx src/scripts/browser-scrape.ts",
+    "llm-scrape": "tsx src/scripts/llm-scrape.ts",
     "scrape": "npm run api-scrape",
     "start": "tsx src/server.ts"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@sparticuz/chromium": "^133.0.0",
     "express": "^5.1.0",
     "luxon": "^3.6.1",

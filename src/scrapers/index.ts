@@ -37,7 +37,13 @@ export {
   filterPostingsByTitles,
   findMatchingSearchedTitle,
   matchesJobTitle,
+  resolveSearchedTitle,
 } from './title-match.js';
+
+export {
+  filterPostingsByLocation,
+  matchesLocationFilter,
+} from './location-match.js';
 
 export { parseJobPostings, parseAtsEmbedJobs, parseGenericJobs } from './parsers/index.js';
 

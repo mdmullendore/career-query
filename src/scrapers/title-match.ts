@@ -26,6 +26,10 @@ export function findMatchingSearchedTitle(
   return null;
 }
 
+export function resolveSearchedTitle(postingTitle: string, jobTitles: string[]): string {
+  return findMatchingSearchedTitle(postingTitle, jobTitles) ?? postingTitle;
+}
+
 export function filterPostingsByTitles(
   postings: ExtractedJobPosting[],
   jobTitles: string[],

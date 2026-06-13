@@ -5,9 +5,11 @@ import {
   type ObjectLiteral,
   type Repository,
 } from 'typeorm';
-import { Company, JobPosting, ScrapeRun } from './entities/index.js';
+import { Company, JobPosting, LlmJobResult, LlmScrapeRun, ScrapeRun } from './entities/index.js';
 import { validateDatabaseUrl } from './env.js';
 import { InitialSchema1749686400000 } from './migrations/1749686400000-InitialSchema.js';
+import { AddJobPostingLocation1749686500000 } from './migrations/1749686500000-AddJobPostingLocation.js';
+import { AddLlmScrapeTables1749686600000 } from './migrations/1749686600000-AddLlmScrapeTables.js';
 
 let dataSource: DataSource | null = null;
 
@@ -22,8 +24,12 @@ function createDataSource(databaseUrl?: string): DataSource {
   return new DataSource({
     type: 'postgres',
     url,
-    entities: [Company, JobPosting, ScrapeRun],
-    migrations: [InitialSchema1749686400000],
+    entities: [Company, JobPosting, ScrapeRun, LlmScrapeRun, LlmJobResult],
+    migrations: [
+      InitialSchema1749686400000,
+      AddJobPostingLocation1749686500000,
+      AddLlmScrapeTables1749686600000,
+    ],
     synchronize: false,
   });
 }

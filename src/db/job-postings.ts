@@ -1,4 +1,5 @@
 import { In } from 'typeorm';
+import { matchesLocationFilter } from '../scrapers/location-match.js';
 import { getRepository } from './client.js';
 import { Company, JobPosting } from './entities/index.js';
 import type {
@@ -37,6 +38,7 @@ export interface UpsertJobPostingInput {
   url: string;
   industry: string;
   searchedTitle: string;
+  location?: string | null;
 }
 
 export async function upsertJobPosting(
@@ -50,6 +52,7 @@ export async function upsertJobPosting(
     existing.title = input.title;
     existing.normalizedTitle = normalizedTitle;
     existing.searchedTitle = input.searchedTitle;
+    existing.location = input.location ?? existing.location;
     existing.lastSeenAt = new Date();
     const posting = await repo.save(existing);
     return { posting, isNew: false };
@@ -63,6 +66,7 @@ export async function upsertJobPosting(
       url: input.url,
       industry: input.industry,
       searchedTitle: input.searchedTitle,
+      location: input.location ?? null,
     }),
   );
   return { posting, isNew: true };
@@ -72,33 +76,45 @@ export interface ListJobsInput {
   industry: string;
   searchedTitles: string[];
   jobTitleFilter?: string;
+  locationFilter?: string | null;
 }
 
 export async function listJobsWithCompanies(
   input: ListJobsInput,
 ): Promise<CompanyWithPostings[]> {
   const repo = await getRepository(Company);
-  const titles = input.jobTitleFilter
-    ? [input.jobTitleFilter]
-    : input.searchedTitles;
+
+  const postingJoinCondition = input.jobTitleFilter
+    ? 'posting.industry = :industry AND posting.searchedTitle = :jobTitleFilter'
+    : 'posting.industry = :industry';
+
+  const postingJoinParams = input.jobTitleFilter
+    ? { industry: input.industry, jobTitleFilter: input.jobTitleFilter }
+    : { industry: input.industry };
 
   const companies = await repo
     .createQueryBuilder('company')
     .innerJoinAndSelect(
       'company.jobPostings',
       'posting',
-      'posting.industry = :industry AND posting.searchedTitle IN (:...titles)',
-      { industry: input.industry, titles },
+      postingJoinCondition,
+      postingJoinParams,
     )
     .where('company.industry = :industry', { industry: input.industry })
     .orderBy('company.name', 'ASC')
     .addOrderBy('posting.title', 'ASC')
     .getMany();
 
-  return companies.map((company) => ({
-    company,
-    postings: company.jobPostings,
-  }));
+  return companies
+    .map((company) => ({
+      company,
+      postings: input.locationFilter
+        ? company.jobPostings.filter((posting) =>
+            matchesLocationFilter(posting, input.locationFilter!),
+          )
+        : company.jobPostings,
+    }))
+    .filter(({ postings }) => postings.length > 0);
 }
 
 export async function findNotificationCandidates(
