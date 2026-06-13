@@ -30,14 +30,6 @@ export function parseJobTitles(raw: string): string[] {
   return raw.split(',').map((t) => t.trim()).filter(Boolean);
 }
 
-export type DiscoveryMethod = 'serpapi' | 'browser';
-
-function parseDiscoveryMethod(raw: string | undefined): DiscoveryMethod {
-  if (!raw || raw === 'serpapi') return 'serpapi';
-  if (raw === 'browser') return 'browser';
-  throw new Error('DISCOVERY_METHOD must be "serpapi" or "browser"');
-}
-
 export function buildDefaultLlmPrompt(config: AppConfig): string {
   const locationPart = config.location ? `${config.location} ` : '';
   const titles = config.jobTitles.join(' or ');
@@ -62,8 +54,6 @@ export interface AppConfig {
   industry: string;
   jobTitles: string[];
   location: string | null;
-  discoveryMethod: DiscoveryMethod;
-  serpApiKey: string | null;
   databaseUrl: string;
   resendApiKey: string;
   notificationEmail: string;
@@ -71,7 +61,7 @@ export interface AppConfig {
   cronSecret: string;
   maxCompaniesPerRun: number;
   notificationCooldownDays: number;
-  geminiApiKey: string | null;
+  geminiApiKey: string;
   geminiModel: string;
   geminiPrompt: string | null;
 }
@@ -85,21 +75,12 @@ export function loadConfig(): AppConfig {
     throw new Error('JOB_TITLES must contain at least one title');
   }
 
-  const discoveryMethod = parseDiscoveryMethod(process.env.DISCOVERY_METHOD);
-  const serpApiKey = process.env.SERPAPI_API_KEY ?? null;
-
-  if (discoveryMethod === 'serpapi' && !serpApiKey) {
-    throw new Error('SERPAPI_API_KEY is required when DISCOVERY_METHOD=serpapi');
-  }
-
   const location = process.env.LOCATION?.trim() || null;
 
   return {
     industry: requireEnv('INDUSTRY'),
     jobTitles,
     location,
-    discoveryMethod,
-    serpApiKey,
     databaseUrl: requireEnv('DATABASE_URL'),
     resendApiKey: requireEnv('RESEND_API_KEY'),
     notificationEmail: requireEnv('NOTIFICATION_EMAIL'),
@@ -107,7 +88,7 @@ export function loadConfig(): AppConfig {
     cronSecret: requireEnv('CRON_SECRET'),
     maxCompaniesPerRun: optionalInt('MAX_COMPANIES_PER_RUN', 15),
     notificationCooldownDays: optionalInt('NOTIFICATION_COOLDOWN_DAYS', 30),
-    geminiApiKey: process.env.GEMINI_API_KEY?.trim() || null,
+    geminiApiKey: requireEnv('GEMINI_API_KEY'),
     geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-flash-latest',
     geminiPrompt: process.env.GEMINI_PROMPT?.trim() || null,
   };

@@ -1,5 +1,3 @@
-import type { ExtractedJobPosting, MatchedJobPosting } from './types.js';
-
 function titleKeywords(title: string): string[] {
   return title
     .toLowerCase()
@@ -28,24 +26,4 @@ export function findMatchingSearchedTitle(
 
 export function resolveSearchedTitle(postingTitle: string, jobTitles: string[]): string {
   return findMatchingSearchedTitle(postingTitle, jobTitles) ?? postingTitle;
-}
-
-export function filterPostingsByTitles(
-  postings: ExtractedJobPosting[],
-  jobTitles: string[],
-): MatchedJobPosting[] {
-  const matched: MatchedJobPosting[] = [];
-  const seenUrls = new Set<string>();
-
-  for (const posting of postings) {
-    if (seenUrls.has(posting.url)) continue;
-
-    const searchedTitle = findMatchingSearchedTitle(posting.title, jobTitles);
-    if (!searchedTitle) continue;
-
-    seenUrls.add(posting.url);
-    matched.push({ ...posting, searchedTitle });
-  }
-
-  return matched;
 }

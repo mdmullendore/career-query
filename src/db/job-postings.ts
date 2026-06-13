@@ -1,5 +1,5 @@
 import { In } from 'typeorm';
-import { matchesLocationFilter } from '../scrapers/location-match.js';
+import { matchesLocationFilter } from '../matching/location-match.js';
 import { getRepository } from './client.js';
 import { Company, JobPosting } from './entities/index.js';
 import type {

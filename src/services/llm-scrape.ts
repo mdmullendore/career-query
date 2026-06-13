@@ -4,8 +4,8 @@ import { buildDefaultLlmPrompt } from '../config.js';
 import { touchCompanyScraped, upsertCompany } from '../db/companies.js';
 import { upsertJobPosting } from '../db/job-postings.js';
 import { completeScrapeRun, createScrapeRun } from '../db/scrape-runs.js';
-import { resolveSearchedTitle } from '../scrapers/title-match.js';
-import { extractHostname, extractRegistrableDomain } from '../scrapers/utils.js';
+import { resolveSearchedTitle } from '../matching/title-match.js';
+import { extractHostname, extractRegistrableDomain } from '../utils/url.js';
 import { sendNotifications } from './notify.js';
 
 export interface ParsedLlmJob {
@@ -113,10 +113,6 @@ export function parseLlmJobResults(raw: string): ParsedLlmJob[] {
 }
 
 async function queryGemini(config: AppConfig, prompt: string): Promise<string> {
-  if (!config.geminiApiKey) {
-    throw new Error('Missing required environment variable: GEMINI_API_KEY');
-  }
-
   const genAI = new GoogleGenerativeAI(config.geminiApiKey);
   const model = genAI.getGenerativeModel({
     model: config.geminiModel,

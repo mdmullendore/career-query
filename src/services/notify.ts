@@ -8,7 +8,7 @@ import {
   markJobPostingsNotified,
   suppressJobPostingsWithinCooldown,
 } from '../db/job-postings.js';
-import { matchesLocationFilter } from '../scrapers/location-match.js';
+import { matchesLocationFilter } from '../matching/location-match.js';
 
 function escapeHtml(value: string): string {
   return value

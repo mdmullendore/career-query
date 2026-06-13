@@ -1,14 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { DateTime } from 'luxon';
+import { isWithinScrapeWindow, SCRAPE_WINDOW_LABEL } from '../../src/cron-window.js';
 import { loadConfig } from '../../src/config.js';
-import { runScrape } from '../../src/services/scrape.js';
-
-const ALLOWED_HOURS_MT = new Set([7, 11, 14, 18]);
-
-function isWithinScrapeWindow(): boolean {
-  const hour = DateTime.now().setZone('America/Denver').hour;
-  return ALLOWED_HOURS_MT.has(hour);
-}
+import { runLlmScrape } from '../../src/services/llm-scrape.js';
 
 function authorize(req: VercelRequest, cronSecret: string): boolean {
   const authHeader = req.headers.authorization;
@@ -39,15 +32,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   if (!isWithinScrapeWindow()) {
-    res.status(200).json({ status: 'skipped', reason: 'Outside scheduled scrape window (6am, 10am, 2pm, 6pm MT)' });
+    res.status(200).json({
+      status: 'skipped',
+      reason: `Outside scheduled scrape window (${SCRAPE_WINDOW_LABEL})`,
+    });
     return;
   }
 
   try {
-    const result = await runScrape(config);
+    const result = await runLlmScrape(config);
     res.status(result.status === 'error' ? 500 : 200).json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Scrape failed';
+    const message = err instanceof Error ? err.message : 'LLM scrape failed';
     res.status(500).json({ error: message });
   }
 }

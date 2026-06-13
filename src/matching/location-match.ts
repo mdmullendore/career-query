@@ -15,10 +15,3 @@ export function matchesLocationFilter(
 
   return false;
 }
-
-export function filterPostingsByLocation<T extends LocationMatchInput>(
-  postings: T[],
-  locationFilter: string,
-): T[] {
-  return postings.filter((posting) => matchesLocationFilter(posting, locationFilter));
-}
