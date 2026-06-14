@@ -3,15 +3,7 @@
   "functions": {
     "api/index.ts": {
       "memory": 1024,
-      "maxDuration": 60
-    },
-    "api/cron/scrape.ts": {
-      "memory": 1024,
       "maxDuration": 300
-    },
-    "api/cron/dead-jobs.ts": {
-      "memory": 1024,
-      "maxDuration": 60
     }
   }
 }

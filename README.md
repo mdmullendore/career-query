@@ -7,9 +7,9 @@ Discover job postings for your target roles using **Google Gemini**, store resul
 1. **Discover** — Gemini searches for jobs matching `JOB_TITLES`, `INDUSTRY`, and optional `LOCATION`.
 2. **Store** — Results are saved to `companies` and `job_postings`.
 3. **Notify** — New matches trigger email digests via Resend. Duplicate notifications for the same role at the same company are suppressed for 30 days (configurable).
-4. **Dead jobs digest** — At 7pm Mountain Time, an email summarizing dead job links found that day is sent via Resend.
+4. **Dead jobs digest** — A daily email summarizing dead job links found that day is sent via Resend (trigger with `POST /dead-jobs-digest`).
 
-Cron runs hourly on Vercel but only executes scrapes at **7am, 11am, 2pm, and 6pm Mountain Time**, and the dead jobs digest at **7pm Mountain Time**.
+Schedule scrapes and the dead jobs digest with an external cron service (e.g. [cron-job.org](https://cron-job.org)) hitting the POST routes below.
 
 ## Environment variables
 
@@ -24,7 +24,7 @@ Copy [`.env.example`](.env.example) to `.env` and fill in values:
 | `RESEND_API_KEY` | Yes | Resend API key |
 | `NOTIFICATION_EMAIL` | Yes | Digest recipient |
 | `RESEND_FROM_EMAIL` | Yes | Verified Resend sender |
-| `CRON_SECRET` | Yes | Bearer token for `/scrape` and cron routes |
+| `CRON_SECRET` | Yes | Bearer token for `/scrape` and `/dead-jobs-digest` |
 | `GEMINI_API_KEY` | Yes | Google Gemini API key |
 | `GEMINI_MODEL` | No | Gemini model name (default `gemini-flash-latest`) |
 | `GEMINI_PROMPT` | No | Override the default LLM scrape prompt |
@@ -57,18 +57,21 @@ npm run scrape       # alias for llm-scrape
 2. Create a [Resend](https://resend.com) account and verify your sending domain.
 3. Get a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`.
 4. Import the repo in Vercel and set all env vars from `.env.example`.
-5. Deploy to production — cron appears under **Settings → Cron Jobs** (production only).
-6. Trigger a manual scrape:
+5. Deploy to production.
+6. Schedule cron jobs (e.g. cron-job.org) or trigger manually:
 
 ```bash
 curl -X POST https://your-app.vercel.app/scrape \
+  -H "Authorization: Bearer $CRON_SECRET"
+
+curl -X POST https://your-app.vercel.app/dead-jobs-digest \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
 ## Project structure
 
 ```
-api/           Vercel serverless entry points
+api/           Vercel entry point (Express app)
 src/
   db/          TypeORM entities, migrations, queries
   matching/    Job title and location matching helpers
@@ -82,4 +85,4 @@ src/
 - Google Gemini for job discovery
 - PostgreSQL via Neon + TypeORM
 - Resend for email
-- Vercel cron + serverless functions
+- Vercel (Express server) + external cron (e.g. cron-job.org)
