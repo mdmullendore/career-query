@@ -5,7 +5,10 @@ import {
   type ObjectLiteral,
   type Repository,
 } from 'typeorm';
-import { Company, DeadJobPosting, JobPosting, ScrapeRun } from './entities/index.js';
+import { Company } from './entities/Company.js';
+import { DeadJobPosting } from './entities/DeadJobPosting.js';
+import { JobPosting } from './entities/JobPosting.js';
+import { ScrapeRun } from './entities/ScrapeRun.js';
 import { validateDatabaseUrl } from './env.js';
 import { InitialSchema1749686400000 } from './migrations/1749686400000-InitialSchema.js';
 import { AddJobPostingLocation1749686500000 } from './migrations/1749686500000-AddJobPostingLocation.js';

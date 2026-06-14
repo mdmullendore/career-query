@@ -6,7 +6,6 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { Company } from './Company.js';
 
 @Entity('job_postings')
 @Index('idx_job_postings_notify_dedup', ['companyId', 'normalizedTitle', 'notifiedAt'])
@@ -44,7 +43,7 @@ export class JobPosting {
   @Column({ name: 'notified_at', type: 'timestamptz', nullable: true })
   notifiedAt!: Date | null;
 
-  @ManyToOne(() => Company, (company) => company.jobPostings)
+  @ManyToOne('Company', 'jobPostings')
   @JoinColumn({ name: 'company_id' })
-  company!: Company;
+  company!: import('./Company.js').Company;
 }

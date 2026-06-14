@@ -4,7 +4,6 @@ import {
   OneToMany,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { JobPosting } from './JobPosting.js';
 
 @Entity('companies')
 export class Company {
@@ -29,6 +28,6 @@ export class Company {
   @Column({ name: 'last_scraped_at', type: 'timestamptz', nullable: true })
   lastScrapedAt!: Date | null;
 
-  @OneToMany(() => JobPosting, (posting) => posting.company)
-  jobPostings!: JobPosting[];
+  @OneToMany('JobPosting', 'company')
+  jobPostings!: import('./JobPosting.js').JobPosting[];
 }
