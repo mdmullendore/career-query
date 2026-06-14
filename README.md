@@ -53,6 +53,8 @@ npm run scrape       # alias for llm-scrape
 
 ## Deploy to Vercel
 
+The app is a single Express server (`src/server.ts`). Locally it listens on a port; on Vercel all routes are forwarded to that server entry point.
+
 1. Create a [Neon](https://neon.tech) project and run `npm run db:migrate` against it.
 2. Create a [Resend](https://resend.com) account and verify your sending domain.
 3. Get a [Gemini API key](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`.
@@ -71,8 +73,9 @@ curl -X POST https://your-app.vercel.app/dead-jobs-digest \
 ## Project structure
 
 ```
-api/           Vercel entry point (Express app)
 src/
+  server.ts    Express entry (local server + Vercel deploy)
+  app.ts       Route definitions
   db/          TypeORM entities, migrations, queries
   matching/    Job title and location matching helpers
   services/    LLM scrape + Resend notifications
