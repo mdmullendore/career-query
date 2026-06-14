@@ -14,6 +14,16 @@ export function extractHostname(url: string): string | null {
   }
 }
 
+export function isLinkedInJobUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    return hostname === 'linkedin.com' && parsed.pathname.startsWith('/jobs/');
+  } catch {
+    return false;
+  }
+}
+
 export function extractRegistrableDomain(url: string): string | null {
   const hostname = extractHostname(url);
   if (!hostname) return null;

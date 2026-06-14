@@ -2,10 +2,12 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import type { AppConfig } from '../config.js';
 import { buildDefaultLlmPrompt } from '../config.js';
 import { touchCompanyScraped, upsertCompany } from '../db/companies.js';
+import { upsertDeadJobPosting } from '../db/dead-job-postings.js';
 import { upsertJobPosting } from '../db/job-postings.js';
 import { completeScrapeRun, createScrapeRun } from '../db/scrape-runs.js';
 import { resolveSearchedTitle } from '../matching/title-match.js';
-import { extractHostname, extractRegistrableDomain } from '../utils/url.js';
+import { checkJobPostingUrl, isDeadJobPostingUrl } from '../utils/job-posting-url.js';
+import { extractHostname, extractRegistrableDomain, isLinkedInJobUrl } from '../utils/url.js';
 import { sendNotifications } from './notify.js';
 
 export interface ParsedLlmJob {
@@ -47,6 +49,14 @@ function slugifyCompanyName(name: string): string {
 }
 
 function deriveLlmCompanyFields(job: ParsedLlmJob): { careersUrl: string; domain: string } {
+  if (isLinkedInJobUrl(job.link)) {
+    const companySlug = slugifyCompanyName(job.company);
+    return {
+      careersUrl: `https://www.linkedin.com/company/${companySlug}`,
+      domain: 'linkedin.com',
+    };
+  }
+
   const hostname = extractHostname(job.link);
   const domain = extractRegistrableDomain(job.link) ?? hostname ?? 'unknown.local';
 
@@ -141,6 +151,29 @@ async function persistLlmJobs(
 
   for (const job of jobs) {
     try {
+      const urlCheck = await checkJobPostingUrl(job.link);
+      if (!urlCheck.reachable) {
+        if (isDeadJobPostingUrl(urlCheck)) {
+          const searchedTitle = resolveSearchedTitle(job.title, config.jobTitles);
+          await upsertDeadJobPosting({
+            companyName: job.company,
+            title: job.title,
+            url: job.link,
+            industry: config.industry,
+            searchedTitle,
+            location: config.location,
+            shortDescription: job.shortDescription || null,
+            httpStatusCode: urlCheck.statusCode!,
+            failureReason: urlCheck.reason ?? `HTTP ${urlCheck.statusCode}`,
+          });
+        }
+
+        errors.push(
+          `Skipped "${job.title}" at ${job.company}: unreachable job URL (${urlCheck.reason ?? 'unknown'})`,
+        );
+        continue;
+      }
+
       const { careersUrl, domain } = deriveLlmCompanyFields(job);
       const savedCompany = await upsertCompany({
         name: job.company,

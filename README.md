@@ -7,8 +7,9 @@ Discover job postings for your target roles using **Google Gemini**, store resul
 1. **Discover** — Gemini searches for jobs matching `JOB_TITLES`, `INDUSTRY`, and optional `LOCATION`.
 2. **Store** — Results are saved to `companies` and `job_postings`.
 3. **Notify** — New matches trigger email digests via Resend. Duplicate notifications for the same role at the same company are suppressed for 30 days (configurable).
+4. **Dead jobs digest** — At 7pm Mountain Time, an email summarizing dead job links found that day is sent via Resend.
 
-Cron runs hourly on Vercel but only executes scrapes at **7am, 11am, 2pm, and 6pm Mountain Time**.
+Cron runs hourly on Vercel but only executes scrapes at **7am, 11am, 2pm, and 6pm Mountain Time**, and the dead jobs digest at **7pm Mountain Time**.
 
 ## Environment variables
 
@@ -48,6 +49,7 @@ npm run scrape       # alias for llm-scrape
 | `GET` | `/health` | — | Liveness check |
 | `GET` | `/jobs` | — | Stored companies and postings (`?jobTitle=` optional filter) |
 | `POST` | `/scrape` | `Authorization: Bearer $CRON_SECRET` | Manual LLM scrape trigger |
+| `POST` | `/dead-jobs-digest` | `Authorization: Bearer $CRON_SECRET` | Manual dead jobs digest email |
 
 ## Deploy to Vercel
 

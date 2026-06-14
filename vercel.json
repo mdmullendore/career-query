@@ -1,6 +1,9 @@
 {
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
-  "crons": [{ "path": "/api/cron/scrape", "schedule": "0 * * * *" }],
+  "crons": [
+    { "path": "/api/cron/scrape", "schedule": "0 * * * *" },
+    { "path": "/api/cron/dead-jobs", "schedule": "0 * * * *" }
+  ],
   "functions": {
     "api/index.ts": {
       "memory": 1024,
@@ -9,6 +12,10 @@
     "api/cron/scrape.ts": {
       "memory": 1024,
       "maxDuration": 300
+    },
+    "api/cron/dead-jobs.ts": {
+      "memory": 1024,
+      "maxDuration": 60
     }
   }
 }

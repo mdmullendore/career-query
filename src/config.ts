@@ -46,7 +46,8 @@ Return the results in an array of JSON objects. Each object must have these exac
 Strict Rules:
 1. Do not use your internal knowledge cutoff data; you must execute a live web search.
 2. Only include jobs explicitly posted within the last week. Deduplicate by company.
-3. Every URL must be active, direct, and verifiable. Do not hallucinate links.`
+3. Every URL must be active, direct, and verifiable. Do not hallucinate links.
+4. LinkedIn job posting URLs (linkedin.com/jobs/...) are allowed when they link to a specific listing.`
   );
 }
 
